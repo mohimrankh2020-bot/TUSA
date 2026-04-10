@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THOPPUR UNDERGRADUATE SCIENCE ASSOCIATION</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+body { font-family: Arial, sans-serif; margin:0; }
+
+/* HEADER (simple premium) */
+.header {
+  background: linear-gradient(90deg, #0b2c5f, #174a8b);
+  color:white;
+  padding:14px 20px;
+  display:flex;
+  align-items:center;
+  gap:14px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+}
+.header img {
+  width:60px; height:60px;
+  border-radius:50%; object-fit:cover;
+  border:2px solid white;
+}
+.header h2 {
+  margin:0; font-size:20px; letter-spacing:1px; font-weight:700;
+  font-family: 'Poppins','Segoe UI',sans-serif;
+}
+
+/* CLASSIC CONTROL BAR */
+.controls {
+  background:#e6e6e6; padding:10px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;
+}
+.controls input, .controls button { padding:6px; border:1px solid #999; }
+.controls button { background:#d9d9d9; cursor:pointer; }
+
+/* TABLE (scroll container) */
+.table-wrap { overflow-x:auto; width:100%; }
+table { border-collapse: collapse; width: max-content; font-size: 12px; }
+th, td { border: 1px solid #999; padding: 4px; text-align: center; }
+th { background: #f0f0f0; }
+.name-col { text-align: left; padding-left: 8px; }
+.inactive { background:#eee; color:#aaa; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <img src="tusa.jpg" alt="logo">
+  <h2>THOPPUR UNDERGRADUATE SCIENCE ASSOCIATION</h2>
+</div>
+
+<!-- CONTROLS -->
+<div class="controls">
+<input type="password" id="adminPass" placeholder="Admin Password">
+<button onclick="login()">Login</button>
+<span id="status">Viewer</span>
+
+<input type="text" id="memberName" placeholder="Member Name">
+<input type="number" id="memberIndex" placeholder="Position">
+<button onclick="addMember()">Add Member</button>
+
+<input type="file" id="excelFile">
+<button onclick="importExcel()">Upload Excel</button>
+</div>
+
+<div class="table-wrap">
+<table id="feeTable">
+<thead id="tableHead"></thead>
+<tbody></tbody>
+</table>
+</div>
+
+<script>
+const years = [2024, 2025, 2026];
+const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const PASSWORD = "imran";
+
+let isAdmin = false;
+let members = JSON.parse(localStorage.getItem("members")) || [];
+
+function save(){ localStorage.setItem("members", JSON.stringify(members)); }
+
+function login(){
+  if(document.getElementById("adminPass").value === PASSWORD){
+    isAdmin = true; document.getElementById("status").innerText = "Admin";
+  } else alert("Wrong password");
+}
+
+function buildHeader(){
+  let head = "<tr><th rowspan='2'>No</th><th rowspan='2'>Name</th><th rowspan='2'>Advance</th><th rowspan='2'>Delete</th>";
+  years.forEach(y => head += `<th colspan='12'>${y}</th>`);
+  head += "<th rowspan='2'>Paid</th><th rowspan='2'>Pending</th></tr><tr>";
+  years.forEach(()=> months.forEach(m => head += `<th>${m}</th>`));
+  head += "</tr>";
+  document.getElementById("tableHead").innerHTML = head;
+}
+
+function addMember(){
+  if(!isAdmin) return alert("Admin only");
+  const name = document.getElementById("memberName").value;
+  let pos = parseInt(document.getElementById("memberIndex").value);
+  let newMember = { name, advance: "", payments: Array(36).fill("") };
+  if(!pos || pos > members.length){ members.push(newMember); }
+  else { members.splice(pos-1, 0, newMember); }
+  save(); render();
+}
+
+function renameMember(i){
+  if(!isAdmin) return;
+  let newName = prompt("Edit name:", members[i].name);
+  if(newName){ members[i].name = newName; save(); render(); }
+}
+
+function deleteMember(i){
+  if(!isAdmin) return;
+  if(confirm("Delete member?")){ members.splice(i,1); save(); render(); }
+}
+
+function editAdvance(i){
+  if(!isAdmin) return;
+  members[i].advance = members[i].advance === "" ? "500" : "";
+  save(); render();
+}
+
+function getJoinIndex(m){
+  for(let k=0;k<m.payments.length;k++){ if(m.payments[k]==="joined") return k; }
+  return -1;
+}
+
+function togglePayment(i,j){
+  if(!isAdmin) return;
+  let m = members[i];
+  let joinIndex = getJoinIndex(m);
+  if(joinIndex === -1){ m.payments[j] = "joined"; }
+  else{
+    if(j < joinIndex){ m.payments = m.payments.map(()=>""); m.payments[j] = "joined"; }
+    else if(j === joinIndex){ m.payments[j] = ""; }
+    else{ m.payments[j] = m.payments[j] === "paid" ? "" : "paid"; }
+  }
+  save(); render();
+}
+
+function render(){
+  const tbody = document.querySelector("tbody");
+  tbody.innerHTML="";
+
+  members.forEach((m,i)=>{
+    let joinIndex = getJoinIndex(m);
+
+    let row=`<tr><td>${i+1}</td><td class='name-col' onclick='renameMember(${i})'>${m.name}</td>`;
+
+    row += `<td onclick='editAdvance(${i})' style='cursor:pointer'>${m.advance||""}</td>`;
+    row += `<td><button onclick='deleteMember(${i})'>X</button></td>`;
+
+    let paid=0;
+    m.payments.forEach((s,j)=>{
+      let txt = s==="paid"?"PAID":(s==="joined"?"JOINED":"");
+      let style = "cursor:pointer;";
+      if(joinIndex !== -1 && j < joinIndex){ style += "background:#eee;color:#aaa;"; }
+      if(s==="paid"){ style += "color:red;"; paid++; }
+      row += `<td onclick='togglePayment(${i},${j})' style='${style}'>${txt}</td>`;
+    });
+
+    let totalActive = (joinIndex === -1) ? 0 : (36 - joinIndex - 1);
+    let pending = totalActive - paid;
+
+    row += `<td>${paid}</td><td>${pending}</td></tr>`;
+    tbody.innerHTML += row;
+  });
+}
+
+function importExcel(){
+  if(!isAdmin) return alert("Admin only");
+  const file = document.getElementById("excelFile").files[0];
+  if(!file) return alert("Select file");
+  const reader = new FileReader();
+  reader.onload = function(e){
+    const data = new Uint8Array(e.target.result);
+    const workbook = XLSX.read(data, {type: 'array'});
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const json = XLSX.utils.sheet_to_json(sheet, {header:1});
+
+    members = [];
+    for(let i=1;i<json.length;i++){
+      let row = json[i]; if(!row) continue;
+      let name = row[1] || row[0]; if(!name) continue;
+      let advance = row[2] || "";
+      let payments = [];
+      for(let j=3;j<row.length;j++){
+        let cell = (row[j]||"").toString().toLowerCase();
+        if(cell.includes("paid")) payments.push("paid");
+        else if(cell.includes("join")) payments.push("joined");
+        else payments.push("");
+      }
+      while(payments.length < 36) payments.push("");
+      members.push({ name, advance, payments });
+    }
+    save(); render();
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+buildHeader();
+render();
+</script>
+
+</body>
+</html>
